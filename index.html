@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101014">
+  <meta name="description" content="Explora los principales indicadores del Censo Venezuela 2024.">
+  <title>Censo Venezuela 2024 · Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="./" aria-label="Censo 2024, inicio">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+        <span class="brand-copy"><strong>censo<span>24</span></strong><small>VENEZUELA · 2024</small></span>
+      </a>
+
+      <div class="nav-caption">ANÁLISIS</div>
+      <nav class="module-nav" aria-label="Módulos del censo">
+        <button class="module-link is-active" type="button" data-module="personas" aria-pressed="true">
+          <span class="nav-icon" aria-hidden="true">01</span><span>Personas</span><span class="nav-chevron">›</span>
+        </button>
+        <button class="module-link" type="button" data-module="viviendas" aria-pressed="false">
+          <span class="nav-icon" aria-hidden="true">02</span><span>Viviendas</span><span class="nav-chevron">›</span>
+        </button>
+        <button class="module-link" type="button" data-module="hogares" aria-pressed="false">
+          <span class="nav-icon" aria-hidden="true">03</span><span>Hogares</span><span class="nav-chevron">›</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-spacer"></div>
+      <div class="sidebar-note">
+        <span class="live-dot"></span>
+        <div><strong>Fuente oficial</strong><small>Censo Nacional 2024</small></div>
+      </div>
+      <div class="sidebar-foot">Explora los datos, parroquia por parroquia.</div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <button class="mobile-menu" id="mobile-menu" type="button" aria-label="Abrir navegación" aria-expanded="false">
+          <span></span><span></span><span></span>
+        </button>
+        <div class="topbar-label"><span class="status-pulse"></span><span id="data-status">Cargando datos censales</span></div>
+        <div class="topbar-actions"><span class="topbar-seal">VE</span><span class="year-pill">2024</span></div>
+      </header>
+
+      <div class="page-content">
+        <section class="welcome-row">
+          <div>
+            <p class="eyebrow"><span class="eyebrow-line"></span> DATOS PARA ENTENDER EL PAÍS</p>
+            <h1 id="page-title">Personas <span>en cifras</span></h1>
+            <p class="page-subtitle" id="page-subtitle">Una mirada clara a la población de Venezuela.</p>
+          </div>
+          <div class="scope-badge"><span class="scope-badge-icon">⌖</span><span id="scope-badge-text">Venezuela · Total nacional</span></div>
+        </section>
+
+        <section class="filter-panel" aria-label="Filtros geográficos">
+          <div class="filter-intro">
+            <span class="filter-icon" aria-hidden="true">⌖</span>
+            <div><strong>Explorar por territorio</strong><small>Selecciona una ubicación para filtrar los indicadores</small></div>
+          </div>
+          <div class="filter-controls">
+            <label class="filter-field">
+              <span>Entidad federal</span>
+              <span class="select-wrap"><select id="entity-filter" aria-label="Entidad federal"><option value="">Todas las entidades</option></select><span class="select-chevron">⌄</span></span>
+            </label>
+            <span class="filter-connector" aria-hidden="true"></span>
+            <label class="filter-field">
+              <span>Municipio</span>
+              <span class="select-wrap"><select id="municipality-filter" aria-label="Municipio" disabled><option value="">Todos los municipios</option></select><span class="select-chevron">⌄</span></span>
+            </label>
+            <span class="filter-connector" aria-hidden="true"></span>
+            <label class="filter-field">
+              <span>Parroquia</span>
+              <span class="select-wrap"><select id="parish-filter" aria-label="Parroquia" disabled><option value="">Todas las parroquias</option></select><span class="select-chevron">⌄</span></span>
+            </label>
+            <button class="reset-button" id="reset-filters" type="button" title="Restablecer filtros">
+              <span aria-hidden="true">↺</span><span>Limpiar</span>
+            </button>
+          </div>
+        </section>
+
+        <section class="kpi-grid" id="kpi-grid" aria-label="Indicadores principales" aria-live="polite"></section>
+
+        <section class="visualization-grid">
+          <article class="card primary-card">
+            <header class="card-heading primary-heading">
+              <div>
+                <span class="section-kicker" id="primary-kicker">DEMOGRAFÍA</span>
+                <h2 id="primary-title">Distribución por edad y sexo</h2>
+                <p id="primary-subtitle">Población por grupos quinquenales de edad</p>
+              </div>
+              <label class="group-select-control" id="primary-group-control" hidden>
+                <span>Indicador</span>
+                <span class="select-wrap compact"><select id="primary-group" aria-label="Indicador del gráfico principal"></select><span class="select-chevron">⌄</span></span>
+              </label>
+              <span class="chart-badge"><span class="badge-dot"></span> CENSO 2024</span>
+            </header>
+            <div class="chart-body" id="primary-chart" aria-live="polite"></div>
+          </article>
+
+          <aside class="card side-card" id="side-card" aria-live="polite"></aside>
+        </section>
+
+        <section class="lower-grid">
+          <article class="card explorer-card">
+            <header class="card-heading explorer-heading">
+              <div>
+                <span class="section-kicker" id="explorer-kicker">MÁS PERSPECTIVAS</span>
+                <h2 id="explorer-title">Explora otros indicadores</h2>
+                <p id="explorer-subtitle">Elige un tema para ver su distribución.</p>
+              </div>
+              <label class="group-select-control" id="explorer-group-control">
+                <span>Tema</span>
+                <span class="select-wrap compact"><select id="explorer-group" aria-label="Tema para explorar"></select><span class="select-chevron">⌄</span></span>
+              </label>
+            </header>
+            <div class="chart-body explorer-chart" id="explorer-chart" aria-live="polite"></div>
+          </article>
+
+          <article class="card themes-card">
+            <header class="card-heading">
+              <div>
+                <span class="section-kicker">CATÁLOGO</span>
+                <h2>Temas del módulo</h2>
+                <p>Selecciona un tema para actualizar el gráfico.</p>
+              </div>
+              <span class="theme-count" id="theme-count">—</span>
+            </header>
+            <div class="theme-list" id="theme-list"></div>
+            <div class="theme-footnote"><span class="info-mark">i</span> Los valores se muestran como conteos. Las categorías codificadas conservan su clave censal.</div>
+          </article>
+        </section>
+
+        <footer class="page-footer">
+          <span><span class="footer-mark">✳</span> Censo Venezuela 2024</span>
+          <span>Los porcentajes se usan únicamente en la pirámide de edad, sobre el total de personas del territorio seleccionado.</span>
+        </footer>
+      </div>
+    </main>
+  </div>
+  <div class="sidebar-scrim" id="sidebar-scrim"></div>
+</body>
+</html>
