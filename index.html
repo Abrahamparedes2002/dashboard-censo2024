@@ -9,14 +9,16 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./assets/vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="./styles.css">
+  <script src="./assets/vendor/leaflet/leaflet.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
   <div class="app-shell">
     <aside class="sidebar" id="sidebar">
       <a class="brand" href="./" aria-label="Censo 2024, inicio">
-        <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+        <img class="ine-logo" src="./ine.jpg" alt="Instituto Nacional de Estadística">
         <span class="brand-copy"><strong>censo<span>24</span></strong><small>VENEZUELA · 2024</small></span>
       </a>
 
@@ -96,9 +98,9 @@
                 <h2 id="primary-title">Distribución por edad y sexo</h2>
                 <p id="primary-subtitle">Población por grupos quinquenales de edad</p>
               </div>
-              <label class="group-select-control" id="primary-group-control" hidden>
-                <span>Indicador</span>
-                <span class="select-wrap compact"><select id="primary-group" aria-label="Indicador del gráfico principal"></select><span class="select-chevron">⌄</span></span>
+              <label class="chart-type-control" id="primary-chart-type-control" hidden>
+                <span>Tipo de gráfico</span>
+                <span class="select-wrap compact"><select id="primary-chart-type" aria-label="Tipo de gráfico principal"></select><span class="select-chevron">⌄</span></span>
               </label>
               <span class="chart-badge"><span class="badge-dot"></span> CENSO 2024</span>
             </header>
@@ -113,13 +115,10 @@
             <header class="card-heading explorer-heading">
               <div>
                 <span class="section-kicker" id="explorer-kicker">MÁS PERSPECTIVAS</span>
-                <h2 id="explorer-title">Explora otros indicadores</h2>
-                <p id="explorer-subtitle">Elige un tema para ver su distribución.</p>
+                <h2 id="explorer-title">Temas seleccionados</h2>
+                <p id="explorer-subtitle">Compara varios indicadores en simultáneo.</p>
               </div>
-              <label class="group-select-control" id="explorer-group-control">
-                <span>Tema</span>
-                <span class="select-wrap compact"><select id="explorer-group" aria-label="Tema para explorar"></select><span class="select-chevron">⌄</span></span>
-              </label>
+              <span class="selection-count" id="selection-count">3 temas</span>
             </header>
             <div class="chart-body explorer-chart" id="explorer-chart" aria-live="polite"></div>
           </article>
@@ -129,18 +128,18 @@
               <div>
                 <span class="section-kicker">CATÁLOGO</span>
                 <h2>Temas del módulo</h2>
-                <p>Selecciona un tema para actualizar el gráfico.</p>
+                <p id="catalog-hint">Elige un tema para priorizarlo en el análisis.</p>
               </div>
               <span class="theme-count" id="theme-count">—</span>
             </header>
             <div class="theme-list" id="theme-list"></div>
-            <div class="theme-footnote"><span class="info-mark">i</span> Los valores se muestran como conteos. Las categorías codificadas conservan su clave censal.</div>
+            <div class="theme-footnote"><span class="info-mark">i</span> Se muestran 3 temas en simultáneo. Al elegir otro, se reemplaza el menos reciente. Los gráficos comparan conteos absolutos.</div>
           </article>
         </section>
 
         <footer class="page-footer">
           <span><span class="footer-mark">✳</span> Censo Venezuela 2024</span>
-          <span>Los porcentajes se usan únicamente en la pirámide de edad, sobre el total de personas del territorio seleccionado.</span>
+          <span>Las líneas, barras y columnas muestran conteos; los gráficos circulares comparan proporciones de las categorías representadas.</span>
         </footer>
       </div>
     </main>

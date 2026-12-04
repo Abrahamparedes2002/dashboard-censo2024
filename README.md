@@ -28,7 +28,7 @@ Para regenerar el JSON desde el XLSX:
 - Windows PowerShell 5.1 o PowerShell 7.
 - Microsoft Excel de escritorio instalado, porque el ETL lee el libro mediante Excel COM.
 
-La interfaz no requiere `npm install` ni bibliotecas externas de gráficos. Usa HTML, CSS, JavaScript y SVG nativos. Las fuentes DM Sans y Manrope se solicitan desde Google Fonts; si no hay conexión, se usan las fuentes de reserva del sistema.
+La interfaz no requiere `npm install`. Usa HTML, CSS, JavaScript y SVG nativos, y Leaflet 1.9.4 local para el mapa interactivo. Las fuentes DM Sans y Manrope se solicitan desde Google Fonts; si no hay conexión, se usan las fuentes de reserva del sistema.
 
 ## Iniciar el dashboard
 
@@ -48,6 +48,10 @@ node .\scripts\serve.js
 ```
 
 Después abre `http://localhost:8081`. No abras `index.html` directamente como archivo `file://`: el navegador puede bloquear la carga del JSON. Usa el servidor local.
+
+### Publicar en GitHub Pages
+
+El logo, Leaflet y la geometría del mapa son recursos locales. Incluye y publica `ine.jpg`, `assets/vendor/leaflet/` y `data/venezuela-map.geojson` junto con la aplicación; si falta alguno, el logo puede aparecer roto o el mapa mostrar un error. Conserva exactamente las rutas y mayúsculas/minúsculas indicadas, ya que el alojamiento web distingue entre ellas.
 
 ## Regenerar los datos desde Excel
 
@@ -78,8 +82,12 @@ Tras regenerar el JSON, recarga el navegador para mostrar los datos nuevos.
 ├── styles.css                  # Estilos, estados y diseño responsive
 ├── app.js                      # Navegación, filtros, agregaciones y gráficos
 ├── README.md                   # Esta guía
+├── ine.jpg                     # Logo del INE usado en la barra lateral
+├── assets/
+│   └── vendor/leaflet/         # Leaflet 1.9.4 y su licencia
 ├── data/
-│   └── censo2024.json          # Datos limpios que consume la interfaz
+│   ├── censo2024.json          # Datos limpios que consume la interfaz
+│   └── venezuela-map.geojson   # Límites de entidades y zona en reclamación
 └── scripts/
     ├── parse-censo.ps1         # ETL XLSX -> JSON y validaciones
     └── serve.js                # Servidor local sin dependencias
@@ -167,9 +175,14 @@ Totales nacionales incluidos en la extracción:
 - Los menús muestran código y nombre, pero los valores seleccionados y las relaciones padre-hijo se resuelven por código. Esto evita mezclar municipios y parroquias con nombres repetidos.
 - Al cambiar la entidad se limpian municipio y parroquia; al cambiar el municipio se limpia la parroquia.
 - Los filtros afectan a los tres módulos y se conservan al cambiar de módulo. El botón **Limpiar** vuelve al total nacional.
+- El mapa permanente bajo el gráfico circular compara los totales de las 25 entidades federales. Sus colores son quintiles del total censal del módulo activo, y las ventanas emergentes muestran el valor exacto. Los filtros locales destacan la entidad seleccionada; no alteran los totales estatales del mapa.
+- Al hacer clic en una entidad del mapa, se selecciona en el filtro geográfico y se actualizan los demás indicadores.
+- El JSON no contiene coordenadas por parroquia. Por ello, el mapa no inventa puntos parroquiales ni presenta valores con una precisión geográfica que la fuente no permite.
+- Cada módulo conserva tres temas seleccionados. En Viviendas y Hogares, el tema prioritario se muestra en el gráfico principal y los otros dos en gráficos secundarios. En Personas, la pirámide por edad sigue siendo el gráfico principal y los tres temas seleccionados se muestran en paneles secundarios. Al priorizar un tema nuevo, el menos reciente se reemplaza.
 - Sin filtros geográficos, la aplicación lee los totales precomputados de `nationalTotals`. Con filtros, suma los registros de parroquia que pertenecen al ámbito elegido.
 - Los gráficos generales y las tarjetas presentan conteos absolutos. La diferencia entre el total de un bloque y la suma de sus categorías se presenta como conteo, no se etiqueta automáticamente como falta de respuesta.
-- La pirámide de edad es la única visualización que calcula porcentajes: divide cada categoría de edad y sexo entre el total de personas del territorio seleccionado.
+- El tipo de gráfico inicial depende del número de categorías: comparación de barras para 2; columnas para 3–6; barras horizontales para 7 o más. En cada tarjeta se puede elegir comparación (cuando hay 2 categorías), columnas, barras, líneas o área. La selección se mantiene al cambiar filtros y módulos mientras la página siga abierta.
+- La pirámide y la composición por sexo de Personas calculan porcentajes sobre el total de personas del territorio seleccionado. Los gráficos de líneas, barras y columnas muestran conteos absolutos. El gráfico circular de Viviendas y Hogares usa como denominador la suma de las categorías representadas.
 
 ## Módulos del dashboard
 
@@ -178,19 +191,30 @@ Totales nacionales incluidos en la extracción:
 - Indicadores principales: población total, hombres, mujeres y parroquias incluidas.
 - Pirámide de población con grupos quinquenales, desde `85 Y MAS` hasta `0-4`, hombres a la izquierda y mujeres a la derecha.
 - Gráfico de composición por sexo.
-- Catálogo para explorar grupos como edad, alfabetismo, nivel educativo, opción de estudio, situación conyugal y título universitario.
+- Mapa de calor por entidad federal debajo de la composición por sexo.
+- Catálogo para priorizar tres grupos simultáneamente, como edad, alfabetismo, nivel educativo, opción de estudio, situación conyugal y título universitario. La pirámide por edades permanece como visualización principal.
 
 ### Viviendas
 
 - Indicadores principales: viviendas totales, ocupadas y no ocupadas.
-- Gráfico de categorías para el tema elegido, por ejemplo condición de ocupación, estado físico, materiales o servicios.
-- Catálogo de temas y resumen que compara el total del bloque con la suma de subcategorías, cuando existe un total asociado.
+- Gráfico de categorías para el tema prioritario, por ejemplo condición de ocupación, estado físico, materiales o servicios.
+- Gráfico circular y mapa de calor por entidad federal en el panel derecho.
+- Dos gráficos secundarios muestran otros temas seleccionados en el catálogo, en el panel inferior izquierdo que antes solo mostraba un mensaje de invitación.
+- El panel derecho muestra un gráfico circular y una leyenda con los conteos de las categorías del tema prioritario. Sus porcentajes usan la suma de las categorías visibles como denominador; una nota indica cualquier diferencia frente al total del bloque.
 
 ### Hogares
 
 - Indicadores principales: hogares totales y categorías iniciales de tipo de hogar.
-- Exploración de tamaño, tenencia, habitaciones, servicios, tecnología, vehículos y artefactos.
+- Exploración simultánea de tamaño, tenencia, habitaciones, servicios, tecnología, vehículos y artefactos. El gráfico principal muestra el tema priorizado, acompañado de un gráfico circular a la derecha; el panel inferior izquierdo presenta otros dos temas seleccionados.
+- El mapa por entidad permanece debajo del gráfico circular y se actualiza al cambiar entre módulos.
 - Los bloques de teléfono fijo y televisor aparecen separados pese al encabezado combinado defectuoso del XLSX.
+
+## Mapa y fuentes geográficas
+
+- Los límites de las 25 entidades federales se basan en la capa ADM1 de Venezuela de OCHA/INE, distribuida por [geoBoundaries](https://www.geoboundaries.org/) (2020). La capa vecina de Guyana y la zona en reclamación provienen de Natural Earth.
+- La Guayana Esequiba aparece con un contorno discontinuo como territorio administrado por Guyana y reclamado por Venezuela, según la capa de áreas reclamadas de Natural Earth. Se incluye como referencia geográfica, no como una entidad censal: no recibe valores ni se suma a los totales del Censo 2024.
+- La geometría está simplificada para la visualización web. Las fuentes y sus atribuciones se muestran bajo el mapa; el mapa no requiere mosaicos de terceros ni conexión a un servicio de mapas.
+- Leaflet 1.9.4 está guardado en `assets/vendor/leaflet/` para que el mapa cargue desde el propio proyecto. Su licencia se conserva junto a los archivos.
 
 ## Limpieza y validaciones del ETL
 
@@ -213,6 +237,7 @@ Los resultados y las correcciones aplicadas quedan resumidos en el objeto `valid
 
 - El libro fuente ofrece códigos técnicos en varias categorías, pero no contiene un diccionario completo con sus descripciones. El dashboard conserva esas claves y utiliza etiquetas genéricas donde corresponde.
 - Las subcategorías de ciertos bloques pueden sumar menos que su `TOTAL`; en otros bloques el universo del total puede diferir del universo de las categorías. Por eso el dashboard no calcula porcentajes generales automáticamente.
+- Los gráficos circulares de Viviendas y Hogares muestran porcentajes sobre la suma de las categorías del tema. No deben interpretarse como porcentajes del total del bloque cuando exista una diferencia: el panel informa ambos valores y la diferencia no se etiqueta automáticamente como falta de respuesta.
 - Para añadir porcentajes a otros gráficos, define explícitamente el denominador para cada indicador y documenta cómo tratar `NO APLICA` y las respuestas no clasificadas.
 - La aplicación es una interfaz estática local; el JSON se carga completo en el navegador. No hay API, base de datos ni proceso de autenticación.
 - El servidor incluido sirve solo los recursos permitidos para la aplicación y está pensado para desarrollo y uso local, no para publicación como servidor de producción.

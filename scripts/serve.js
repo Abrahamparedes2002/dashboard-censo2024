@@ -10,9 +10,14 @@ const port = Number(process.env.PORT || 8080);
 const files = {
   "/": { name: "index.html", type: "text/html; charset=utf-8" },
   "/index.html": { name: "index.html", type: "text/html; charset=utf-8" },
+  "/ine.jpg": { name: "ine.jpg", type: "image/jpeg" },
   "/styles.css": { name: "styles.css", type: "text/css; charset=utf-8" },
   "/app.js": { name: "app.js", type: "text/javascript; charset=utf-8" },
-  "/data/censo2024.json": { name: "data/censo2024.json", type: "application/json; charset=utf-8" }
+  "/assets/vendor/leaflet/leaflet.css": { name: "assets/vendor/leaflet/leaflet.css", type: "text/css; charset=utf-8" },
+  "/assets/vendor/leaflet/leaflet.js": { name: "assets/vendor/leaflet/leaflet.js", type: "text/javascript; charset=utf-8" },
+  "/assets/ine-logo.png": { name: "assets/ine-logo.png", type: "image/png" },
+  "/data/censo2024.json": { name: "data/censo2024.json", type: "application/json; charset=utf-8" },
+  "/data/venezuela-map.geojson": { name: "data/venezuela-map.geojson", type: "application/geo+json; charset=utf-8" }
 };
 
 const server = http.createServer((request, response) => {

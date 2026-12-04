@@ -7,7 +7,7 @@ const MODULES = {
     headline: "Personas",
     subtitle: "Una mirada clara a la población de Venezuela.",
     totalKey: "total_personas",
-    defaultGroup: "sexo",
+    defaultGroups: ["sexo", "sabe_leer_y_escribir", "situacion_conyugal"],
     primaryLabel: "DEMOGRAFÍA",
     stats: [
       { label: "Población total", key: "total_personas", icon: "◉", caption: "Personas censadas" },
@@ -20,7 +20,7 @@ const MODULES = {
     headline: "Viviendas",
     subtitle: "Condiciones, tipos y servicios de las viviendas.",
     totalKey: "total_viviendas",
-    defaultGroup: "condicion_de_ocupacion",
+    defaultGroups: ["condicion_de_ocupacion", "estado_fisico_de_la_vivienda", "viviendas_familiares"],
     primaryLabel: "VIVIENDA",
     stats: [
       { label: "Viviendas totales", key: "total_viviendas", icon: "⌂", caption: "Total del territorio" },
@@ -33,7 +33,7 @@ const MODULES = {
     headline: "Hogares",
     subtitle: "Estructura y características de los hogares venezolanos.",
     totalKey: "total_hogares",
-    defaultGroup: "tipo_de_hogar",
+    defaultGroups: ["tipo_de_hogar", "tamano_del_hogar", "tenencia_del_hogar"],
     primaryLabel: "HOGARES",
     stats: [
       { label: "Hogares totales", key: "total_hogares", icon: "⌂", caption: "Total del territorio" },
@@ -51,7 +51,11 @@ const state = {
   entity: "",
   municipality: "",
   parish: "",
-  groupByModule: {}
+  selectedGroupsByModule: {},
+  chartTypesByModule: {},
+  mapInstance: null,
+  mapView: null,
+  mapDataPromise: null
 };
 
 const elements = {
@@ -67,15 +71,15 @@ const elements = {
   primaryKicker: document.getElementById("primary-kicker"),
   primaryTitle: document.getElementById("primary-title"),
   primarySubtitle: document.getElementById("primary-subtitle"),
-  primaryGroupControl: document.getElementById("primary-group-control"),
-  primaryGroup: document.getElementById("primary-group"),
   primaryChart: document.getElementById("primary-chart"),
+  primaryChartTypeControl: document.getElementById("primary-chart-type-control"),
+  primaryChartType: document.getElementById("primary-chart-type"),
   sideCard: document.getElementById("side-card"),
   explorerKicker: document.getElementById("explorer-kicker"),
   explorerTitle: document.getElementById("explorer-title"),
   explorerSubtitle: document.getElementById("explorer-subtitle"),
-  explorerGroupControl: document.getElementById("explorer-group-control"),
-  explorerGroup: document.getElementById("explorer-group"),
+  selectionCount: document.getElementById("selection-count"),
+  catalogHint: document.getElementById("catalog-hint"),
   explorerChart: document.getElementById("explorer-chart"),
   themeCount: document.getElementById("theme-count"),
   themeList: document.getElementById("theme-list"),
@@ -102,10 +106,6 @@ function formatPercent(value) {
   return `${oneDecimalFormat.format(Number.isFinite(value) ? value : 0)}%`;
 }
 
-function activeCatalog() {
-  return state.data.indicatorCatalog[state.module];
-}
-
 function activeModule() {
   return MODULES[state.module];
 }
@@ -129,8 +129,16 @@ function groupsFor(moduleKey) {
 
 function selectedGroup() {
   const groups = groupsFor(state.module);
-  const selectedKey = state.groupByModule[state.module];
-  return groups.find((group) => group.key === selectedKey) || groups[0] || null;
+  const selectedKeys = state.selectedGroupsByModule[state.module] || [];
+  return groups.find((group) => group.key === selectedKeys[0]) || groups[0] || null;
+}
+
+function selectedGroups() {
+  const groups = groupsFor(state.module);
+  const selectedKeys = state.selectedGroupsByModule[state.module] || [];
+  return selectedKeys
+    .map((key) => groups.find((group) => group.key === key))
+    .filter(Boolean);
 }
 
 function currentParishes() {
@@ -233,15 +241,6 @@ function renderParishOptions() {
   elements.parish.innerHTML = options.join("");
   elements.parish.value = state.parish;
   elements.parish.disabled = !state.municipality;
-}
-
-function renderGroupOptions(selectElement) {
-  const groups = groupsFor(state.module);
-  const selected = state.groupByModule[state.module];
-  selectElement.innerHTML = groups.map((group) =>
-    `<option value="${escapeHtml(group.key)}">${escapeHtml(group.label)} · ${group.items.length}</option>`
-  ).join("");
-  selectElement.value = selected || groups[0]?.key || "";
 }
 
 function renderKpis() {
@@ -350,7 +349,7 @@ function niceAxisMax(value) {
   return niceFraction * power;
 }
 
-function renderCategoryChart(container, group, moduleKey = state.module) {
+function renderCategoryChart(container, group, moduleKey = state.module, compact = false) {
   if (!group || !group.items.length) {
     container.innerHTML = emptyChart("Sin categorías", "No hay categorías desglosadas disponibles para este tema.");
     return;
@@ -363,40 +362,164 @@ function renderCategoryChart(container, group, moduleKey = state.module) {
     return;
   }
 
+  const chartType = getChartType(moduleKey, group);
+  if (chartType === "line" || chartType === "area") {
+    renderLineChart(container, group, values, compact, chartType);
+  } else if (chartType === "compare" && values.length === 2) {
+    renderComparisonChart(container, group, values, compact);
+  } else if (chartType === "bar") {
+    renderHorizontalBarChart(container, group, values, compact);
+  } else if (values.length <= 6) {
+    renderColumnChart(container, group, values, compact);
+  } else {
+    renderHorizontalBarChart(container, group, values, compact);
+  }
+}
+
+function renderComparisonChart(container, group, values, compact) {
+  const width = 720;
+  const chartHeight = 126;
+  const labelX = 12;
+  const barX = 190;
+  const barWidth = 405;
+  const valueX = 615;
+  const maxValue = Math.max(...values.map((entry) => entry.value), 1);
+  const colors = ["#9b7bf4", "#55b6df"];
+  const rows = values.map((entry, index) => {
+    const y = 16 + index * 52;
+    const scaledWidth = entry.value / maxValue * barWidth;
+    return `
+      <g>
+        <text class="svg-label" x="${labelX}" y="${y + 15}">${escapeHtml(truncate(entry.label, 23))}</text>
+        <rect class="bar-track" x="${barX}" y="${y}" width="${barWidth}" height="19" rx="6"/>
+        <rect x="${barX}" y="${y}" width="${scaledWidth.toFixed(2)}" height="19" rx="6" fill="${colors[index]}">
+          <title>${escapeHtml(entry.label)}: ${formatNumber(entry.value)} · clave ${escapeHtml(entry.key)}</title>
+        </rect>
+        <text class="svg-value" x="${valueX}" y="${y + 14}">${formatNumber(entry.value)}</text>
+      </g>`;
+  });
+  renderChartFrame(container, group, values.length, chartHeight, rows, compact, "Comparación de dos categorías");
+}
+
+function renderColumnChart(container, group, values, compact) {
+  const width = 720;
+  const height = 190;
+  const left = 34;
+  const right = 18;
+  const top = 14;
+  const baseline = 131;
+  const chartWidth = width - left - right;
+  const band = chartWidth / values.length;
+  const barWidth = Math.min(54, band * 0.48);
+  const maxValue = Math.max(...values.map((entry) => entry.value), 1);
+  const colors = ["#a78bfa", "#8b74e8", "#7761d2", "#6658ba", "#716bdd", "#52a9da"];
+  const nodes = [`<line class="svg-axis" x1="${left}" y1="${baseline}" x2="${width - right}" y2="${baseline}"/>`];
+
+  values.forEach((entry, index) => {
+    const center = left + band * index + band / 2;
+    const heightValue = Math.max(2, entry.value / maxValue * (baseline - top));
+    const x = center - barWidth / 2;
+    const y = baseline - heightValue;
+    nodes.push(`
+      <g>
+        <rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${barWidth.toFixed(2)}" height="${heightValue.toFixed(2)}" rx="5" fill="${colors[index % colors.length]}">
+          <title>${escapeHtml(entry.label)}: ${formatNumber(entry.value)} · clave ${escapeHtml(entry.key)}</title>
+        </rect>
+        <text class="svg-value" x="${center.toFixed(2)}" y="${Math.max(10, y - 5).toFixed(2)}" text-anchor="middle">${formatNumber(entry.value)}</text>
+        <text class="svg-label" x="${center.toFixed(2)}" y="${baseline + 17}" text-anchor="middle">${escapeHtml(truncate(entry.label, 14))}</text>
+      </g>`);
+  });
+
+  renderChartFrame(container, group, values.length, height, nodes, compact, "Gráfico de columnas");
+}
+
+function renderHorizontalBarChart(container, group, values, compact) {
   const width = 920;
-  const rowHeight = 34;
+  const rowHeight = compact ? 29 : 34;
   const top = 10;
-  const height = Math.max(140, top + values.length * rowHeight + 8);
+  const height = Math.max(118, top + values.length * rowHeight + 8);
   const labelX = 0;
-  const barX = 255;
-  const barWidth = 500;
-  const valueX = 790;
+  const barX = compact ? 230 : 255;
+  const barWidth = compact ? 430 : 500;
+  const valueX = compact ? 685 : 790;
+  const maxValue = Math.max(...values.map((entry) => entry.value), 1);
   const rows = [];
 
   for (let index = 0; index < values.length; index++) {
     const entry = values[index];
     const y = top + index * rowHeight;
     const scaledWidth = Math.max(0, entry.value / maxValue * barWidth);
-    const label = truncate(entry.label, 31);
+    const label = truncate(entry.label, compact ? 27 : 31);
     rows.push(`
       <g>
-        <text class="svg-label" x="${labelX}" y="${y + 16}">${escapeHtml(label)}</text>
-        <rect class="bar-track" x="${barX}" y="${y + 3}" width="${barWidth}" height="16" rx="5"/>
-        <rect class="bar-fill" x="${barX}" y="${y + 3}" width="${scaledWidth.toFixed(2)}" height="16" rx="5">
+        <text class="svg-label" x="${labelX}" y="${y + 14}">${escapeHtml(label)}</text>
+        <rect class="bar-track" x="${barX}" y="${y + 2}" width="${barWidth}" height="15" rx="5"/>
+        <rect class="bar-fill" x="${barX}" y="${y + 2}" width="${scaledWidth.toFixed(2)}" height="15" rx="5">
           <title>${escapeHtml(entry.label)}: ${formatNumber(entry.value)} · clave ${escapeHtml(entry.key)}</title>
         </rect>
-        <text class="svg-value" x="${valueX}" y="${y + 16}">${formatNumber(entry.value)}</text>
+        <text class="svg-value" x="${valueX}" y="${y + 14}">${formatNumber(entry.value)}</text>
       </g>`);
   }
 
+  renderChartFrame(container, group, values.length, height, rows, compact, "Gráfico de barras");
+}
+
+function renderLineChart(container, group, values, compact, chartType) {
+  const width = 920;
+  const height = 190;
+  const left = 55;
+  const right = 18;
+  const top = 18;
+  const baseline = 143;
+  const plotWidth = width - left - right;
+  const plotHeight = baseline - top;
+  const maxValue = niceAxisMax(Math.max(...values.map((entry) => entry.value), 1));
+  const step = values.length > 1 ? plotWidth / (values.length - 1) : 0;
+  const points = values.map((entry, index) => ({
+    ...entry,
+    x: left + step * index,
+    y: baseline - entry.value / maxValue * plotHeight
+  }));
+  const color = chartType === "area" ? "#55c8b0" : "#b69aff";
+  const nodes = [];
+
+  for (let tick = 0; tick <= 4; tick++) {
+    const value = maxValue * tick / 4;
+    const y = baseline - plotHeight * tick / 4;
+    nodes.push(`<line class="svg-grid" x1="${left}" y1="${y.toFixed(2)}" x2="${width - right}" y2="${y.toFixed(2)}"/>`);
+    nodes.push(`<text class="svg-muted" x="${left - 8}" y="${(y + 3).toFixed(2)}" text-anchor="end">${escapeHtml(formatCompactCount(value))}</text>`);
+  }
+
+  if (chartType === "area" && points.length) {
+    const areaPath = `M ${points[0].x.toFixed(2)} ${baseline} ${points.map((point) => `L ${point.x.toFixed(2)} ${point.y.toFixed(2)}`).join(" ")} L ${points[points.length - 1].x.toFixed(2)} ${baseline} Z`;
+    nodes.push(`<path d="${areaPath}" fill="${color}" fill-opacity=".16"/>`);
+  }
+
+  if (points.length > 1) {
+    nodes.push(`<path d="${points.map((point, index) => `${index ? "L" : "M"} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`).join(" ")}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`);
+  }
+
+  const labelStep = Math.max(1, Math.ceil(values.length / 9));
+  points.forEach((point, index) => {
+    nodes.push(`<circle cx="${point.x.toFixed(2)}" cy="${point.y.toFixed(2)}" r="3.5" fill="${color}" stroke="#191920" stroke-width="2"><title>${escapeHtml(point.label)}: ${formatNumber(point.value)} · clave ${escapeHtml(point.key)}</title></circle>`);
+    if (index % labelStep === 0 || index === points.length - 1) {
+      nodes.push(`<text class="svg-label" x="${point.x.toFixed(2)}" y="${baseline + 17}" text-anchor="middle">${escapeHtml(truncate(point.label, 14))}</text>`);
+    }
+  });
+
+  renderChartFrame(container, group, values.length, height, nodes, compact, chartType === "area" ? "Gráfico de área" : "Gráfico de líneas");
+}
+
+function renderChartFrame(container, group, count, height, nodes, compact, chartType) {
+  const width = chartType === "Gráfico de barras" || chartType === "Gráfico de líneas" || chartType === "Gráfico de área" ? 920 : 720;
   container.innerHTML = `
-    <div class="chart-scroll">
-      <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Conteos para el tema ${escapeHtml(group.label)}">
-        <defs><linearGradient id="bar-gradient" x1="0" x2="1" y1="0" y2="0"><stop offset="0%" stop-color="#7c5ce0"/><stop offset="100%" stop-color="#b497ff"/></linearGradient></defs>
-        ${rows.join("")}
+    <div class="chart-scroll${compact ? " compact-chart-scroll" : ""}">
+      <svg class="${compact ? "compact-chart-svg" : ""}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(chartType)} para ${escapeHtml(group.label)}">
+        ${chartType === "Gráfico de barras" ? '<defs><linearGradient id="bar-gradient" x1="0" x2="1" y1="0" y2="0"><stop offset="0%" stop-color="#7c5ce0"/><stop offset="100%" stop-color="#b497ff"/></linearGradient></defs>' : ""}
+        ${nodes.join("")}
       </svg>
     </div>
-    <div class="chart-axis-caption"><span>0</span><span>Conteo de registros · valores absolutos</span><span>${formatNumber(maxValue)}</span></div>`;
+    <div class="chart-axis-caption"><span>${count} categorías</span><span>${escapeHtml(chartType)} · conteos absolutos</span></div>`;
 }
 
 function truncate(value, limit) {
@@ -464,35 +587,229 @@ function renderGroupSummary(group) {
   const blockTotal = findGroupTotal(group);
   const totalValue = blockTotal ? blockTotal.value : categorySum;
   const delta = blockTotal ? totalValue - categorySum : null;
-  const deltaLabel = delta === null
-    ? "No se encontró una columna TOTAL para este grupo."
-    : delta >= 0
-      ? `Diferencia entre el total y las subcategorías: ${formatNumber(delta)}.`
-      : `Las subcategorías superan el total en ${formatNumber(Math.abs(delta))}.`;
-  const topItems = [...categoryValues].sort((a, b) => b.value - a.value).slice(0, 3);
+  const circumference = 2 * Math.PI * 43;
+  const colors = ["#a78bfa", "#55b6df", "#f15aaf", "#55c8b0", "#f6b95d", "#8c91ff", "#ef806d", "#78c48d", "#bc8fe3", "#5eafc7", "#e7a5cb", "#c5bd71", "#8f9eae"];
+  let offset = 0;
+  const segments = categoryValues.map((item, index) => {
+    const share = categorySum ? item.value / categorySum : 0;
+    const length = circumference * share;
+    const segment = item.value > 0
+      ? `<circle class="pie-segment" cx="60" cy="60" r="43" stroke="${colors[index % colors.length]}" stroke-dasharray="${length.toFixed(2)} ${circumference.toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}"><title>${escapeHtml(item.label)}: ${formatNumber(item.value)} · ${formatPercent(share * 100)}</title></circle>`
+      : "";
+    offset += length;
+    return segment;
+  }).join("");
+  const differenceNote = delta === null
+    ? "No se encontró un total del bloque para esta selección."
+    : delta > 0
+      ? `${formatNumber(delta)} del total del bloque no están en las categorías representadas.`
+      : delta < 0
+        ? `Las categorías superan el total del bloque en ${formatNumber(Math.abs(delta))}.`
+        : "Las categorías coinciden con el total del bloque.";
 
   elements.sideCard.innerHTML = `
     <div class="side-title-row">
-      <div><span class="section-kicker">RESUMEN DEL TEMA</span><h2>${escapeHtml(group.label)}</h2><p>Conteos agregados para el territorio seleccionado</p></div>
+      <div><span class="section-kicker">DISTRIBUCIÓN</span><h2>${escapeHtml(group.label)}</h2><p>Proporción de las categorías registradas</p></div>
       <span class="mini-tag">${categoryValues.length} CATEGORÍAS</span>
     </div>
-    <div class="coverage-value">${formatNumber(totalValue)}</div>
-    <p class="coverage-caption">${blockTotal ? "Total del bloque" : "Suma de las categorías disponibles"}</p>
-    <div class="side-stat-list">
-      <div class="side-stat"><span>Suma de subcategorías</span><strong>${formatNumber(categorySum)}</strong></div>
-      ${topItems.map((item, index) => `
-        <div class="side-stat"><span>${index + 1}. ${escapeHtml(truncate(item.label, 22))}</span><strong>${formatNumber(item.value)}</strong></div>`).join("")}
+    <div class="pie-ring-wrap">
+      <svg class="pie-ring" viewBox="0 0 120 120" role="img" aria-label="Distribución de ${categoryValues.length} categorías; suma representada ${formatNumber(categorySum)}">
+        <circle class="ring-track" cx="60" cy="60" r="43"/>
+        ${segments}
+        <text class="ring-total" x="60" y="58">${escapeHtml(formatCompactCount(categorySum))}</text>
+        <text class="ring-caption" x="60" y="72">CATEGORÍAS</text>
+      </svg>
+    </div>
+    <div class="legend-list pie-legend">
+      ${categoryValues.map((item, index) => `
+        <div class="legend-row"><span class="legend-name"><i class="legend-swatch" style="background:${colors[index % colors.length]}"></i>${escapeHtml(truncate(item.label, 25))}</span><span class="legend-value">${formatNumber(item.value)} · ${formatPercent(categorySum ? item.value / categorySum * 100 : 0)}</span></div>`).join("")}
     </div>
     <div class="side-divider"></div>
-    <div class="side-note"><span class="note-icon">i</span><span>${escapeHtml(deltaLabel)} No se infiere un porcentaje: define el denominador adecuado antes de comparar proporciones.</span></div>`;
+    <div class="side-note"><span class="note-icon">i</span><span>Porcentajes calculados sobre la suma de las categorías visibles (${formatNumber(categorySum)}), no sobre el total del bloque (${formatNumber(totalValue)}). ${escapeHtml(differenceNote)}</span></div>`;
+}
+
+function disposeCensusMap() {
+  if (!state.mapInstance) return;
+  state.mapView = {
+    center: state.mapInstance.getCenter(),
+    zoom: state.mapInstance.getZoom()
+  };
+  state.mapInstance.remove();
+  state.mapInstance = null;
+}
+
+function renderMapPanel() {
+  const module = activeModule();
+  const location = selectedLocationLabel();
+  elements.sideCard.insertAdjacentHTML("beforeend", `
+    <section class="map-panel" aria-labelledby="census-map-title">
+      <header class="map-heading">
+        <div>
+          <span class="section-kicker">DISTRIBUCIÓN GEOGRÁFICA</span>
+          <h3 id="census-map-title">Mapa de calor por entidad federal</h3>
+          <p>Totales de ${escapeHtml(module.title.toLowerCase())} en las 1.131 parroquias.</p>
+        </div>
+        <span class="map-scope" title="${escapeHtml(location)}">${escapeHtml(location)}</span>
+      </header>
+      <div class="census-map" id="census-map" role="region" aria-label="Mapa interactivo de Venezuela y la Guayana Esequiba"></div>
+      <div class="map-legend" id="map-legend" aria-label="Escala de totales por entidad"></div>
+      <p class="map-note">Los colores comparan por quintiles el total de cada entidad, independiente del filtro local. Haz clic en una entidad para filtrar el dashboard. La Guayana Esequiba se muestra como área en reclamación y no contiene datos censales en este conjunto.</p>
+      <div class="map-attribution">Límites: <a href="https://www.geoboundaries.org/" target="_blank" rel="noreferrer">OCHA/INE · geoBoundaries (2020)</a>. Área en reclamación: <a href="https://www.naturalearthdata.com/" target="_blank" rel="noreferrer">Natural Earth</a>.</div>
+    </section>`);
+  renderCensusMap();
+}
+
+async function loadMapData() {
+  if (!state.mapDataPromise) {
+    state.mapDataPromise = fetch("./data/venezuela-map.geojson", { cache: "no-cache" }).then(async (response) => {
+      if (!response.ok) {
+        throw new Error(`No se pudo cargar el mapa geográfico (HTTP ${response.status}).`);
+      }
+      const mapData = await response.json();
+      const entityCount = mapData.features?.filter((feature) => feature.properties?.kind === "entity").length;
+      const claimCount = mapData.features?.filter((feature) => feature.properties?.kind === "claim").length;
+      if (mapData.type !== "FeatureCollection" || entityCount !== state.data.geography.entities.length || claimCount !== 1) {
+        throw new Error("La geometría del mapa no coincide con las entidades del censo o la capa en reclamación.");
+      }
+      return mapData;
+    });
+  }
+  return state.mapDataPromise;
+}
+
+function entityTotalsForMap() {
+  const metricKey = activeModule().totalKey;
+  const totals = new Map(state.data.geography.entities.map((entity) => [entity.codigo, 0]));
+  for (const parish of state.data.geography.parishes) {
+    const value = Number(parish[state.module]?.[metricKey] || 0);
+    totals.set(parish.cod_ent, (totals.get(parish.cod_ent) || 0) + value);
+  }
+  const summedTotal = Array.from(totals.values()).reduce((sum, value) => sum + value, 0);
+  const nationalTotal = Number(state.data.nationalTotals[state.module]?.[metricKey]);
+  if (summedTotal !== nationalTotal) {
+    throw new Error(`Los totales geográficos de ${activeModule().title.toLowerCase()} no coinciden con el total nacional.`);
+  }
+  return totals;
+}
+
+function mapQuantileBreaks(values) {
+  const sortedValues = [...values].sort((a, b) => a - b);
+  return [0.2, 0.4, 0.6, 0.8].map((quantile) => sortedValues[Math.floor((sortedValues.length - 1) * quantile)]);
+}
+
+async function renderCensusMap() {
+  const container = elements.sideCard.querySelector("#census-map");
+  if (!container) return;
+
+  try {
+    if (typeof L === "undefined") {
+      throw new Error("Leaflet no está disponible. Comprueba los recursos locales del mapa.");
+    }
+
+    const mapData = await loadMapData();
+    if (!container.isConnected) return;
+
+    const entities = mapData.features.filter((feature) => feature.properties.kind === "entity");
+    const neighbors = mapData.features.filter((feature) => feature.properties.kind === "neighbor");
+    const claims = mapData.features.filter((feature) => feature.properties.kind === "claim");
+    const entityTotals = entityTotalsForMap();
+    const quantiles = mapQuantileBreaks(Array.from(entityTotals.values()));
+    const colors = ["#29233e", "#43346a", "#644b9d", "#8d69ca", "#c5a7f5"];
+    const colorForValue = (value) => {
+      const index = quantiles.findIndex((limit) => value <= limit);
+      return colors[index < 0 ? colors.length - 1 : index];
+    };
+    const map = L.map(container, {
+      attributionControl: false,
+      minZoom: 3,
+      maxZoom: 8,
+      zoomSnap: 0.5,
+      scrollWheelZoom: false
+    });
+    state.mapInstance = map;
+
+    L.geoJSON({ type: "FeatureCollection", features: neighbors }, {
+      interactive: false,
+      style: { color: "#637181", weight: 1, fillColor: "#303b47", fillOpacity: 0.58 }
+    }).addTo(map);
+
+    const claimLayer = L.geoJSON({ type: "FeatureCollection", features: claims }, {
+      style: { color: "#f0b5ff", weight: 2, dashArray: "5 5", fillColor: "#a66bd1", fillOpacity: 0.3 }
+    }).addTo(map);
+    claimLayer.eachLayer((layer) => {
+      layer.bindTooltip("Guayana Esequiba · administrada por Guyana y reclamada por Venezuela · sin datos censales", {
+        className: "map-tooltip map-claim-tooltip",
+        sticky: true
+      });
+    });
+
+    const entitiesLayer = L.geoJSON({ type: "FeatureCollection", features: entities }, {
+      style: (feature) => {
+        const selected = feature.properties.cod_ent === state.entity;
+        return {
+          color: selected ? "#f5eefe" : "#7f72a1",
+          weight: selected ? 2 : 0.8,
+          fillColor: colorForValue(entityTotals.get(feature.properties.cod_ent) || 0),
+          fillOpacity: selected ? 0.96 : 0.83
+        };
+      },
+      onEachFeature: (feature, layer) => {
+        const entity = state.data.geography.entities.find((item) => item.codigo === feature.properties.cod_ent);
+        const value = entityTotals.get(feature.properties.cod_ent) || 0;
+        if (!entity) return;
+        layer.bindTooltip(`${escapeHtml(entity.nombre)} · ${formatNumber(value)}`, {
+          className: "map-tooltip",
+          sticky: true
+        });
+        layer.bindPopup(`<strong>${escapeHtml(entity.nombre)}</strong><br>${escapeHtml(activeModule().title)}: ${formatNumber(value)}<br><span>Haz clic para filtrar por entidad.</span>`);
+        layer.on("click", () => {
+          state.entity = entity.codigo;
+          state.municipality = "";
+          state.parish = "";
+          populateGeography();
+          renderDashboard();
+        });
+      }
+    }).addTo(map);
+
+    const bounds = entitiesLayer.getBounds();
+    if (claimLayer.getBounds().isValid()) bounds.extend(claimLayer.getBounds());
+    if (state.mapView) {
+      map.setView(state.mapView.center, state.mapView.zoom);
+    } else {
+      map.fitBounds(bounds, { padding: [12, 12], maxZoom: 5 });
+    }
+    map.on("moveend", () => {
+      state.mapView = { center: map.getCenter(), zoom: map.getZoom() };
+    });
+    L.control.scale({ imperial: false, maxWidth: 75 }).addTo(map);
+    requestAnimationFrame(() => map.invalidateSize());
+
+    const allValues = Array.from(entityTotals.values()).sort((a, b) => a - b);
+    const legend = document.getElementById("map-legend");
+    legend.innerHTML = `
+      <span class="map-legend-min">${formatCompactCount(allValues[0])}</span>
+      <span class="map-legend-ramp">${colors.map((color, index) => {
+        const lower = index === 0 ? 0 : quantiles[index - 1] + 1;
+        const upper = index < quantiles.length ? quantiles[index] : allValues[allValues.length - 1];
+        return `<i style="background:${color}" title="${formatNumber(lower)} – ${formatNumber(upper)}" aria-label="${formatNumber(lower)} a ${formatNumber(upper)}"></i>`;
+      }).join("")}</span>
+      <span class="map-legend-max">${formatCompactCount(allValues[allValues.length - 1])}</span>`;
+  } catch (error) {
+    if (container.isConnected) {
+      container.innerHTML = `<div class="map-error" role="alert"><strong>No se pudo mostrar el mapa</strong><span>${escapeHtml(error instanceof Error ? error.message : String(error))}</span></div>`;
+    }
+    console.error("Error al mostrar el mapa censal:", error);
+  }
 }
 
 function renderThemes() {
   const groups = groupsFor(state.module);
-  const active = selectedGroup();
+  const selectedKeys = state.selectedGroupsByModule[state.module] || [];
   elements.themeCount.textContent = String(groups.length).padStart(2, "0");
+  elements.selectionCount.textContent = `${selectedKeys.length} de 3 temas`;
   elements.themeList.innerHTML = groups.map((group) => `
-    <button class="theme-item${active?.key === group.key ? " is-selected" : ""}" type="button" data-group="${escapeHtml(group.key)}" aria-pressed="${active?.key === group.key}">
+    <button class="theme-item${selectedKeys.includes(group.key) ? " is-selected" : ""}" type="button" data-group="${escapeHtml(group.key)}" aria-pressed="${selectedKeys.includes(group.key)}">
       <span class="theme-marker" aria-hidden="true"></span>
       <span class="theme-label">${escapeHtml(group.label)}</span>
       <span class="theme-items-count">${group.items.length} vars.</span>
@@ -500,13 +817,69 @@ function renderThemes() {
 
   elements.themeList.querySelectorAll("[data-group]").forEach((button) => {
     button.addEventListener("click", () => {
-      state.groupByModule[state.module] = button.dataset.group;
+      const selected = state.selectedGroupsByModule[state.module];
+      const selectedIndex = selected.indexOf(button.dataset.group);
+      if (selectedIndex === 0) {
+        return;
+      }
+      if (selectedIndex > 0) {
+        selected.splice(selectedIndex, 1);
+        selected.unshift(button.dataset.group);
+      } else {
+        selected.unshift(button.dataset.group);
+        selected.length = Math.min(selected.length, 3);
+      }
       renderDashboard();
     });
   });
 }
 
+function renderSupplementalCharts(groups) {
+  if (!groups.length) {
+    elements.explorerChart.innerHTML = emptyChart("No hay temas para comparar", "Elige un tema en el catálogo.");
+    return;
+  }
+
+  elements.explorerChart.innerHTML = groups.map((group, index) => `
+    <article class="mini-chart-card">
+      <header class="mini-chart-heading">
+        <div><span class="section-kicker">COMPARACIÓN ${String(index + 1).padStart(2, "0")}</span><h3>${escapeHtml(group.label)}</h3></div>
+        ${renderChartTypeControl(group, state.module, true)}
+      </header>
+      <div class="mini-chart-content" data-chart-group="${escapeHtml(group.key)}"></div>
+    </article>`).join("");
+
+  elements.explorerChart.querySelectorAll(".mini-chart-content[data-chart-group]").forEach((container) => {
+    const group = groups.find((entry) => entry.key === container.dataset.chartGroup);
+    renderCategoryChart(container, group, state.module, true);
+  });
+}
+
+function defaultChartType(group) {
+  return group.items.length === 2 ? "compare" : group.items.length <= 6 ? "column" : "bar";
+}
+
+function getChartType(moduleKey, group) {
+  return state.chartTypesByModule[moduleKey]?.[group.key] || defaultChartType(group);
+}
+
+function chartTypeOptions(group) {
+  const options = [];
+  if (group.items.length === 2) options.push(["compare", "Comparación"]);
+  options.push(["column", "Columnas"], ["bar", "Barras"], ["line", "Líneas"], ["area", "Área"]);
+  return options;
+}
+
+function renderChartTypeControl(group, moduleKey, compact = false) {
+  const selectedType = getChartType(moduleKey, group);
+  return `<label class="chart-type-control${compact ? " mini-chart-type-control" : ""}">
+    ${compact ? "" : "<span>Tipo de gráfico</span>"}
+    <span class="select-wrap compact"><select data-chart-type data-chart-group="${escapeHtml(group.key)}" aria-label="Tipo de gráfico para ${escapeHtml(group.label)}">${chartTypeOptions(group).map(([value, label]) => `<option value="${value}"${selectedType === value ? " selected" : ""}>${label}</option>`).join("")}</select><span class="select-chevron">⌄</span></span>
+  </label>`;
+}
+
 function renderModule() {
+  disposeCensusMap();
   const module = activeModule();
   elements.pageTitle.innerHTML = `${escapeHtml(module.headline)} <span>en cifras</span>`;
   elements.pageSubtitle.textContent = module.subtitle;
@@ -521,36 +894,39 @@ function renderModule() {
   });
 
   const isPeople = state.module === "personas";
+  const groups = selectedGroups();
   const group = selectedGroup();
   if (isPeople) {
+    elements.primaryChartTypeControl.hidden = true;
     elements.primaryTitle.textContent = "Distribución por edad y sexo";
     elements.primarySubtitle.textContent = "Población por grupos quinquenales · porcentaje del total";
-    elements.primaryGroupControl.hidden = true;
     elements.explorerKicker.textContent = "MÁS PERSPECTIVAS";
-    elements.explorerTitle.textContent = "Explora otros indicadores";
-    elements.explorerSubtitle.textContent = "Elige un tema para ver sus conteos por categoría.";
-    elements.explorerGroupControl.hidden = false;
+    elements.explorerTitle.textContent = "Más perspectivas seleccionadas";
+    elements.explorerSubtitle.textContent = "Tres temas adicionales, comparados en simultáneo.";
+    elements.catalogHint.textContent = "Elige un tema para priorizarlo; al elegir otro se reemplaza el último.";
     renderPyramid();
     renderSexCard();
-    renderCategoryChart(elements.explorerChart, group, "personas");
+    renderSupplementalCharts(groups);
   } else {
+    elements.primaryChartTypeControl.hidden = !group;
+    if (group) {
+      elements.primaryChartType.innerHTML = chartTypeOptions(group).map(([value, label]) => `<option value="${value}"${getChartType(state.module, group) === value ? " selected" : ""}>${label}</option>`).join("");
+    }
     elements.primaryTitle.textContent = `Distribución · ${group?.label || module.title}`;
-    elements.primarySubtitle.textContent = "Conteos por categoría · valores absolutos";
-    elements.primaryGroupControl.hidden = false;
-    elements.explorerKicker.textContent = "TEMAS DISPONIBLES";
-    elements.explorerTitle.textContent = `Explora ${module.title.toLowerCase()}`;
-    elements.explorerSubtitle.textContent = "Elige un tema para actualizar el gráfico principal.";
-    elements.explorerGroupControl.hidden = true;
+    elements.primarySubtitle.textContent = "Tema prioritario · conteos por categoría";
+    elements.explorerKicker.textContent = "COMPARACIONES";
+    elements.explorerTitle.textContent = `Otros temas de ${module.title.toLowerCase()}`;
+    elements.explorerSubtitle.textContent = "Dos temas adicionales junto al indicador principal.";
+    elements.catalogHint.textContent = "Elige un tema para llevarlo al gráfico principal.";
     renderCategoryChart(elements.primaryChart, group);
     renderGroupSummary(group);
-    elements.explorerChart.innerHTML = `<div class="theme-prompt"><span class="prompt-orb">✳</span><div><strong>Un censo, muchas perspectivas</strong><p>Selecciona uno de los temas del catálogo para comparar categorías en el gráfico principal.</p></div></div>`;
+    renderSupplementalCharts(groups.slice(1));
   }
+  renderMapPanel();
 }
 
 function renderDashboard() {
   if (!state.data) return;
-  renderGroupOptions(elements.primaryGroup);
-  renderGroupOptions(elements.explorerGroup);
   renderKpis();
   renderModule();
   renderThemes();
@@ -559,9 +935,6 @@ function renderDashboard() {
 function setModule(moduleKey) {
   if (!MODULES[moduleKey]) return;
   state.module = moduleKey;
-  if (!state.groupByModule[moduleKey]) {
-    state.groupByModule[moduleKey] = MODULES[moduleKey].defaultGroup;
-  }
   renderDashboard();
   closeMobileNavigation();
 }
@@ -581,6 +954,22 @@ function populateGeography() {
 function bindEvents() {
   document.querySelectorAll(".module-link").forEach((button) => {
     button.addEventListener("click", () => setModule(button.dataset.module));
+  });
+
+  elements.primaryChartType.addEventListener("change", () => {
+    const group = selectedGroup();
+    if (!group) return;
+    state.chartTypesByModule[state.module] ||= {};
+    state.chartTypesByModule[state.module][group.key] = elements.primaryChartType.value;
+    renderModule();
+  });
+
+  elements.explorerChart.addEventListener("change", (event) => {
+    const select = event.target.closest("[data-chart-type]");
+    if (!select) return;
+    state.chartTypesByModule[state.module] ||= {};
+    state.chartTypesByModule[state.module][select.dataset.chartGroup] = select.value;
+    renderModule();
   });
 
   elements.entity.addEventListener("change", () => {
@@ -609,16 +998,6 @@ function bindEvents() {
     state.municipality = "";
     state.parish = "";
     populateGeography();
-    renderDashboard();
-  });
-
-  elements.primaryGroup.addEventListener("change", () => {
-    state.groupByModule[state.module] = elements.primaryGroup.value;
-    renderDashboard();
-  });
-
-  elements.explorerGroup.addEventListener("change", () => {
-    state.groupByModule[state.module] = elements.explorerGroup.value;
     renderDashboard();
   });
 
@@ -663,7 +1042,16 @@ async function start() {
   try {
     state.data = await loadData();
     for (const moduleKey of Object.keys(MODULES)) {
-      state.groupByModule[moduleKey] = MODULES[moduleKey].defaultGroup;
+      const availableGroups = groupsFor(moduleKey);
+      const configuredGroups = MODULES[moduleKey].defaultGroups;
+      const initialSelection = configuredGroups
+        .filter((key) => availableGroups.some((group) => group.key === key))
+        .slice(0, 3);
+      for (const group of availableGroups) {
+        if (initialSelection.length === 3) break;
+        if (!initialSelection.includes(group.key)) initialSelection.push(group.key);
+      }
+      state.selectedGroupsByModule[moduleKey] = initialSelection;
     }
     populateGeography();
     renderDashboard();
