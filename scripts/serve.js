@@ -15,7 +15,6 @@ const files = {
   "/app.js": { name: "app.js", type: "text/javascript; charset=utf-8" },
   "/assets/vendor/leaflet/leaflet.css": { name: "assets/vendor/leaflet/leaflet.css", type: "text/css; charset=utf-8" },
   "/assets/vendor/leaflet/leaflet.js": { name: "assets/vendor/leaflet/leaflet.js", type: "text/javascript; charset=utf-8" },
-  "/assets/ine-logo.png": { name: "assets/ine-logo.png", type: "image/png" },
   "/data/censo2024.json": { name: "data/censo2024.json", type: "application/json; charset=utf-8" },
   "/data/venezuela-map.geojson": { name: "data/venezuela-map.geojson", type: "application/geo+json; charset=utf-8" }
 };

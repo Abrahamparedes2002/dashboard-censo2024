@@ -6,6 +6,7 @@ Dashboard web interactivo para explorar los datos de las hojas `PERSONAS`, `VIVI
 
 - [Requisitos](#requisitos)
 - [Iniciar el dashboard](#iniciar-el-dashboard)
+- [Tema claro y oscuro](#tema-claro-y-oscuro)
 - [Regenerar los datos desde Excel](#regenerar-los-datos-desde-excel)
 - [Estructura del proyecto](#estructura-del-proyecto)
 - [Datos y esquema JSON](#datos-y-esquema-json)
@@ -40,6 +41,10 @@ node .\scripts\serve.js
 
 Abre <http://localhost:8080> en el navegador. El servidor escucha únicamente en `127.0.0.1` y entrega los archivos locales de la aplicación y el JSON. Para detenerlo, usa `Ctrl+C`.
 
+## Tema claro y oscuro
+
+Usa el botón `Claro` u `Oscuro` de la barra superior para cambiar al otro tema. La selección se guarda en el navegador y se conserva al volver a abrir el dashboard. El mapa, sus controles y las etiquetas de los gráficos también cambian para mantener contraste en ambos temas.
+
 Si el puerto 8080 está ocupado, define otro antes de iniciar el servidor:
 
 ```powershell
@@ -73,11 +78,22 @@ El libro se abre en modo de solo lectura y no se modifica. El script calcula las
 
 Tras regenerar el JSON, recarga el navegador para mostrar los datos nuevos.
 
+### Generar JSON con etiquetas legibles
+
+Con `diccionario.csv` en la raíz del proyecto, ejecuta:
+
+```powershell
+node .\scripts\etiquetar-censo.js
+```
+
+El script lee `data/censo2024.json` y escribe `data/censo2024_etiquetado.json` sin sobrescribir el original. Conserva las claves técnicas como identificadores y agrega en `labels` la etiqueta de cada categoría y el nombre de su grupo; el catálogo de indicadores también recibe esos nombres legibles. Cuando el CSV no incluye una clave, conserva la etiqueta legible del catálogo existente y la reporta como fallback. También excluye `tec_telefono_fijo__total`, la columna auxiliar que duplicaba el total de hogares, y comprueba la separación del grupo de televisor. El dashboard continúa usando `data/censo2024.json`; el archivo etiquetado es una copia para consulta o procesamiento adicional. Se pueden indicar otras rutas con `--input`, `--dictionary` y `--output`.
+
 ## Estructura del proyecto
 
 ```text
 .
 ├── ceno2024.xlsx               # Libro fuente del censo
+├── diccionario.csv             # Diccionario de variables separado por |
 ├── index.html                  # Estructura de la interfaz web
 ├── styles.css                  # Estilos, estados y diseño responsive
 ├── app.js                      # Navegación, filtros, agregaciones y gráficos
@@ -87,9 +103,11 @@ Tras regenerar el JSON, recarga el navegador para mostrar los datos nuevos.
 │   └── vendor/leaflet/         # Leaflet 1.9.4 y su licencia
 ├── data/
 │   ├── censo2024.json          # Datos limpios que consume la interfaz
+│   ├── censo2024_etiquetado.json # Copia con etiquetas legibles
 │   └── venezuela-map.geojson   # Límites de entidades y zona en reclamación
 └── scripts/
     ├── parse-censo.ps1         # ETL XLSX -> JSON y validaciones
+    ├── etiquetar-censo.js      # Etiqueta el JSON usando diccionario.csv
     └── serve.js                # Servidor local sin dependencias
 ```
 
@@ -117,6 +135,8 @@ nationalTotals
   hogares
 validation
 ```
+
+El archivo `censo2024_etiquetado.json` conserva esta estructura e incorpora `labels` (diccionario de claves técnicas a etiquetas legibles) y `labeling` (reporte del proceso). Las claves geográficas y los valores numéricos originales no se renombran.
 
 Cada elemento de `geography.parishes` reúne la geografía y los indicadores de las tres hojas:
 

@@ -85,7 +85,9 @@ const elements = {
   themeList: document.getElementById("theme-list"),
   sidebar: document.getElementById("sidebar"),
   mobileMenu: document.getElementById("mobile-menu"),
-  sidebarScrim: document.getElementById("sidebar-scrim")
+  sidebarScrim: document.getElementById("sidebar-scrim"),
+  themeToggle: document.getElementById("theme-toggle"),
+  themeToggleLabel: document.getElementById("theme-toggle-label")
 };
 
 function escapeHtml(value) {
@@ -108,6 +110,25 @@ function formatPercent(value) {
 
 function activeModule() {
   return MODULES[state.module];
+}
+
+function applyTheme(theme, persist = false) {
+  const nextTheme = theme === "light" ? "light" : "dark";
+  document.documentElement.dataset.theme = nextTheme;
+  const isDark = nextTheme === "dark";
+  elements.themeToggle.setAttribute("aria-label", `Cambiar a tema ${isDark ? "claro" : "oscuro"}`);
+  elements.themeToggle.setAttribute("aria-pressed", String(!isDark));
+  elements.themeToggle.querySelector(".theme-toggle-icon").textContent = isDark ? "☼" : "☾";
+  elements.themeToggleLabel.textContent = isDark ? "Claro" : "Oscuro";
+  document.querySelector('meta[name="theme-color"]').content = isDark ? "#101014" : "#f4f6fb";
+
+  if (persist) {
+    try {
+      localStorage.setItem("censo2024-theme", nextTheme);
+    } catch (error) {
+      console.warn("No se pudo guardar la preferencia de tema.", error);
+    }
+  }
 }
 
 function groupsFor(moduleKey) {
@@ -630,6 +651,7 @@ function renderGroupSummary(group) {
 
 function disposeCensusMap() {
   if (!state.mapInstance) return;
+  state.mapInstance.off("moveend");
   state.mapView = {
     center: state.mapInstance.getCenter(),
     zoom: state.mapInstance.getZoom()
@@ -714,7 +736,10 @@ async function renderCensusMap() {
     const claims = mapData.features.filter((feature) => feature.properties.kind === "claim");
     const entityTotals = entityTotalsForMap();
     const quantiles = mapQuantileBreaks(Array.from(entityTotals.values()));
-    const colors = ["#29233e", "#43346a", "#644b9d", "#8d69ca", "#c5a7f5"];
+    const isLightTheme = document.documentElement.dataset.theme === "light";
+    const colors = isLightTheme
+      ? ["#f0eafe", "#dfd0f8", "#c8b1ef", "#a487df", "#7858bd"]
+      : ["#29233e", "#43346a", "#644b9d", "#8d69ca", "#c5a7f5"];
     const colorForValue = (value) => {
       const index = quantiles.findIndex((limit) => value <= limit);
       return colors[index < 0 ? colors.length - 1 : index];
@@ -730,11 +755,15 @@ async function renderCensusMap() {
 
     L.geoJSON({ type: "FeatureCollection", features: neighbors }, {
       interactive: false,
-      style: { color: "#637181", weight: 1, fillColor: "#303b47", fillOpacity: 0.58 }
+      style: isLightTheme
+        ? { color: "#8993a3", weight: 1, fillColor: "#dce2eb", fillOpacity: 0.75 }
+        : { color: "#637181", weight: 1, fillColor: "#303b47", fillOpacity: 0.58 }
     }).addTo(map);
 
     const claimLayer = L.geoJSON({ type: "FeatureCollection", features: claims }, {
-      style: { color: "#f0b5ff", weight: 2, dashArray: "5 5", fillColor: "#a66bd1", fillOpacity: 0.3 }
+      style: isLightTheme
+        ? { color: "#8e5aaa", weight: 2, dashArray: "5 5", fillColor: "#c7a2dc", fillOpacity: 0.4 }
+        : { color: "#f0b5ff", weight: 2, dashArray: "5 5", fillColor: "#a66bd1", fillOpacity: 0.3 }
     }).addTo(map);
     claimLayer.eachLayer((layer) => {
       layer.bindTooltip("Guayana Esequiba · administrada por Guyana y reclamada por Venezuela · sin datos censales", {
@@ -747,8 +776,8 @@ async function renderCensusMap() {
       style: (feature) => {
         const selected = feature.properties.cod_ent === state.entity;
         return {
-          color: selected ? "#f5eefe" : "#7f72a1",
-          weight: selected ? 2 : 0.8,
+          color: selected ? (isLightTheme ? "#3d2c61" : "#f5eefe") : (isLightTheme ? "#fff" : "#7f72a1"),
+          weight: selected ? 2 : (isLightTheme ? 1.1 : 0.8),
           fillColor: colorForValue(entityTotals.get(feature.properties.cod_ent) || 0),
           fillOpacity: selected ? 0.96 : 0.83
         };
@@ -952,6 +981,13 @@ function populateGeography() {
 }
 
 function bindEvents() {
+  applyTheme(document.documentElement.dataset.theme);
+  elements.themeToggle.addEventListener("click", () => {
+    const nextTheme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    applyTheme(nextTheme, true);
+    renderDashboard();
+  });
+
   document.querySelectorAll(".module-link").forEach((button) => {
     button.addEventListener("click", () => setModule(button.dataset.module));
   });

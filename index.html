@@ -1,11 +1,19 @@
 <!doctype html>
-<html lang="es">
+<html lang="es" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101014">
   <meta name="description" content="Explora los principales indicadores del Censo Venezuela 2024.">
   <title>Censo Venezuela 2024 · Dashboard</title>
+  <script>
+    try {
+      const savedTheme = localStorage.getItem("censo2024-theme");
+      if (savedTheme === "light" || savedTheme === "dark") document.documentElement.dataset.theme = savedTheme;
+    } catch (error) {
+      console.warn("No se pudo leer el tema guardado; se usará el tema oscuro.", error);
+    }
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -49,7 +57,12 @@
           <span></span><span></span><span></span>
         </button>
         <div class="topbar-label"><span class="status-pulse"></span><span id="data-status">Cargando datos censales</span></div>
-        <div class="topbar-actions"><span class="topbar-seal">VE</span><span class="year-pill">2024</span></div>
+        <div class="topbar-actions">
+          <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Cambiar a tema claro" aria-pressed="false">
+            <span class="theme-toggle-icon" aria-hidden="true">☼</span><span id="theme-toggle-label">Claro</span>
+          </button>
+          <span class="topbar-seal">VE</span><span class="year-pill">2024</span>
+        </div>
       </header>
 
       <div class="page-content">
