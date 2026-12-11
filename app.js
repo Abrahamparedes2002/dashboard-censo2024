@@ -1,6 +1,6 @@
 "use strict";
 
-const DATA_URL = "./data/censo2024.json";
+const DATA_URL = "./data/censo2024_etiquetado.json";
 const MODULES = {
   personas: {
     title: "Personas",
