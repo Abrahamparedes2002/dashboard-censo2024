@@ -76,7 +76,7 @@ También se pueden pasar rutas explícitas:
 
 El libro se abre en modo de solo lectura y no se modifica. El script calcula las fórmulas, extrae las tres hojas, aplica las normalizaciones descritas en [Limpieza y validaciones del ETL](#limpieza-y-validaciones-del-etl), valida los totales y solo entonces escribe el JSON. Si detecta códigos duplicados, filas faltantes o discrepancias en las sumas nacionales y cruces, termina con error en lugar de producir un archivo que parezca válido.
 
-Tras regenerar el JSON, recarga el navegador para mostrar los datos nuevos.
+El dashboard consume `data/censo2024_etiquetado.json`, así que después de regenerar el JSON sin etiquetas ejecuta también el proceso de etiquetado y luego recarga el navegador para mostrar los datos nuevos.
 
 ### Generar JSON con etiquetas legibles
 
@@ -86,7 +86,7 @@ Con `diccionario.csv` en la raíz del proyecto, ejecuta:
 node .\scripts\etiquetar-censo.js
 ```
 
-El script lee `data/censo2024.json` y escribe `data/censo2024_etiquetado.json` sin sobrescribir el original. Conserva las claves técnicas como identificadores y agrega en `labels` la etiqueta de cada categoría y el nombre de su grupo; el catálogo de indicadores también recibe esos nombres legibles. Cuando el CSV no incluye una clave, conserva la etiqueta legible del catálogo existente y la reporta como fallback. También excluye `tec_telefono_fijo__total`, la columna auxiliar que duplicaba el total de hogares, y comprueba la separación del grupo de televisor. El dashboard continúa usando `data/censo2024.json`; el archivo etiquetado es una copia para consulta o procesamiento adicional. Se pueden indicar otras rutas con `--input`, `--dictionary` y `--output`.
+El script lee `data/censo2024.json` y escribe `data/censo2024_etiquetado.json` sin sobrescribir el original. Conserva las claves técnicas como identificadores y agrega en `labels` la etiqueta de cada categoría y el nombre de su grupo; el catálogo de indicadores también recibe esos nombres legibles. Cuando el CSV no incluye una clave, conserva la etiqueta legible del catálogo existente y la reporta como fallback. También excluye `tec_telefono_fijo__total`, la columna auxiliar que duplicaba el total de hogares, y comprueba la separación del grupo de televisor. El dashboard usa `data/censo2024_etiquetado.json`; el archivo sin etiquetas se conserva como fuente para volver a ejecutar el etiquetado. Se pueden indicar otras rutas con `--input`, `--dictionary` y `--output`.
 
 ## Estructura del proyecto
 
@@ -102,8 +102,8 @@ El script lee `data/censo2024.json` y escribe `data/censo2024_etiquetado.json` s
 ├── assets/
 │   └── vendor/leaflet/         # Leaflet 1.9.4 y su licencia
 ├── data/
-│   ├── censo2024.json          # Datos limpios que consume la interfaz
-│   ├── censo2024_etiquetado.json # Copia con etiquetas legibles
+│   ├── censo2024.json          # Datos limpios generados por el ETL
+│   ├── censo2024_etiquetado.json # Datos con etiquetas que consume la interfaz
 │   └── venezuela-map.geojson   # Límites de entidades y zona en reclamación
 └── scripts/
     ├── parse-censo.ps1         # ETL XLSX -> JSON y validaciones
@@ -272,7 +272,7 @@ Confirma que el servidor esté activo y abre la URL HTTP, no el archivo local:
 node .\scripts\serve.js
 ```
 
-Comprueba también que exista `data/censo2024.json` y que sea JSON válido. Si el puerto 8080 está ocupado, usa `PORT` como se indica en [Iniciar el dashboard](#iniciar-el-dashboard).
+Comprueba también que exista `data/censo2024_etiquetado.json` y que sea JSON válido. Si el puerto 8080 está ocupado, usa `PORT` como se indica en [Iniciar el dashboard](#iniciar-el-dashboard).
 
 ### Cambié el XLSX, pero sigo viendo los valores anteriores
 
